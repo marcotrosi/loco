@@ -134,7 +134,7 @@ sed 's/^a_common_prefix_//' "$TMP/in" > "$TMP/expected"
 result $? 0 "large input"
 
 # options
-check "-v"                     0 'VERSION: 0.2\n'             ''                 -v
+check "-v"                     0 'VERSION: 0.3\n'             ''                 -v
 "$BIN" -h > "$TMP/full" 2> "$TMP/err"
 code=$?
 head -n 1 "$TMP/full" > "$TMP/out"

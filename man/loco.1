@@ -1,11 +1,11 @@
-.TH LOCO 1 2023-12-29 0.2
+.TH LOCO 1 2026-12-17 0.3
 
 .SH NAME
 loco \- handle longest common string at start of line
 
 .SH SYNOPSIS
 .SY loco
-loco [\-vhpdis] [\-r <char>] [\-R <string>] [file]
+[\-vhpdis] [\-r <char>] [\-R <string>] [file]
 .YS
 
 .PP
@@ -124,6 +124,44 @@ print help text
      +- def
 .br
      +- ghi
+
+.SH EXIT STATUS
+.TP
+.B 0
+success
+.TP
+.B 1
+could not allocate memory
+.TP
+.B 2
+too few arguments: no file given and stdin is a terminal
+.TP
+.B 3
+too many arguments: more than one file given
+.TP
+.B 4
+could not open the file
+.TP
+.B 5
+none of the options \-p \-d \-r \-R given
+.TP
+.B 6
+option \-r without exactly one character
+.TP
+.B 7
+option \-R without a string
+.TP
+.B 8
+unknown option
+.TP
+.B 9
+more than one of the options \-p \-d \-r \-R given
+.TP
+.B 10
+could not read the input
+.TP
+.B 11
+could not write the output
 
 .SH AUTHOR
 Marco Trosi

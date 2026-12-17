@@ -3,12 +3,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <unistd.h>
 #include <string.h>
 #include <errno.h>
 
-#define LINES_PER_MALLOC   ((size_t)256)
-#define BYTES_PER_MALLOC   ((size_t)65536)
+#define INITIAL_LINES   ((size_t)256)   /* the buffers start with this size and double when full */
+#define INITIAL_BYTES   ((size_t)65536)
 
 /* functions <<< */
 void printHelp(void)
@@ -35,7 +36,7 @@ void printUsage(void)
 
 void printVersion(void)
 {
-   printf("VERSION: 0.2\n");
+   printf("VERSION: 0.3\n");
 }
 
 /* true for UTF-8 continuation bytes 10xxxxxx */
@@ -331,7 +332,12 @@ int main(int argc, char * const argv[])
    {
       if(TextLen == MemNumOfBytes) /* always keeps room for the terminating '\0' */
       {
-         MemNumOfBytes = MemNumOfBytes + BYTES_PER_MALLOC;
+         if(MemNumOfBytes > (SIZE_MAX / 2u))
+         {
+            fprintf(stderr, "loco error: could not allocate memory\n");
+            return 1;
+         }
+         MemNumOfBytes = (MemNumOfBytes == 0u) ? INITIAL_BYTES : (MemNumOfBytes * 2u);
          Text = (char *)realloc(Text, MemNumOfBytes * sizeof(char));
 
          if(Text == NULL)
@@ -366,7 +372,12 @@ int main(int argc, char * const argv[])
    {
       if(Line == MemNumOfLines)
       {
-         MemNumOfLines = MemNumOfLines + LINES_PER_MALLOC;
+         if(MemNumOfLines > (SIZE_MAX / 2u / sizeof(char *)))
+         {
+            fprintf(stderr, "loco error: could not allocate memory\n");
+            return 1;
+         }
+         MemNumOfLines = (MemNumOfLines == 0u) ? INITIAL_LINES : (MemNumOfLines * 2u);
          Lines = (char **)realloc(Lines, MemNumOfLines * sizeof(char *));
          if(Lines == NULL)
          {
