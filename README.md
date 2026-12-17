@@ -23,6 +23,7 @@ file, and there was none, so I created `loco` to handle the **lo**ngest **co**mm
     loco [-vhpdis] [-r <char>] [-R <string>] [file]
 
 `loco` reads the given file. Without a file, or with `-` as file, it reads stdin.
+Exactly one of the options `-p` `-d` `-r` `-R` is required.
 
 
 ## Options

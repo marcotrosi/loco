@@ -251,10 +251,24 @@ int main(int argc, char * const argv[])
       return 0;
    }
 
-   if(help || (print==false && delete==false && replaceC==false && replaceS==false))
+   if(help)
    {
       printHelp();
       return 0;
+   }
+
+   if((print + delete + replaceS + replaceC) == 0) /* bool promotes to 0 or 1, so the sum counts the chosen options */
+   {
+      fprintf(stderr, "loco error: one of the options -p -d -r -R is required\n");
+      printUsage();
+      return 5;
+   }
+
+   if((print + delete + replaceS + replaceC) > 1)
+   {
+      fprintf(stderr, "loco error: the options -p -d -r -R are mutual exclusive. pick one.\n");
+      printUsage();
+      return 9;
    }
 
    /* the arguments decide where the text comes from: a file, or stdin for none or "-" */
@@ -284,13 +298,6 @@ int main(int argc, char * const argv[])
    if(skip && ignore)
    {
       FirstLineProcess = 2u;
-   }
-
-   if((print + delete + replaceS + replaceC) > 1) /* bool promotes to 0 or 1, so the sum counts the chosen options */
-   {
-      fprintf(stderr, "loco error: the options -p -d -r -R are mutual exclusive. pick one.\n");
-      printUsage();
-      return 9;
    }
    /* >>> */
 

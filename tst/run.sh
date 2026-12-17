@@ -119,7 +119,16 @@ result $? 0 "large input"
 
 # options
 check "-v"                     0 'VERSION: 0.2\n'             ''                 -v
+"$BIN" -h > "$TMP/full" 2> "$TMP/err"
+code=$?
+head -n 1 "$TMP/full" > "$TMP/out"
+printf 'USAGE: loco [-vhpdis] [-r <char>] [-R <string>] [file]\n' > "$TMP/expected"
+result $code 0 "-h prints help to stdout"
+check "no action, stdin"       5 ''                           "$demo"
+check "no action, file"        5 ''                           ''                 "$TMP/file"
+check "only -s"                5 ''                           "$demo"            -s
 check "-p and -d"              9 ''                           "$demo"            -p -d
+check "-p -d before file"      9 ''                           ''                 -p -d "$TMP/missing"
 check "-r and -R"              9 ''                           "$demo"            -r _ -R x
 check "-r without value"       6 ''                           "$demo"            -r
 check "-R without value"       7 ''                           "$demo"            -R
