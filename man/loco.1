@@ -13,6 +13,11 @@ loco [\-vhpdis] [\-r <char>] [\-R <string>] [file]
 reads the given file. Without a file, or with \- as file, it reads stdin.
 .PP
 Exactly one of the options \-p \-d \-r \-R is required.
+.PP
+A line that consists only of the longest common string, for example the line
+foo/ next to foo/abc, or a single input line, becomes empty with \-d and is
+replaced completely with \-r and \-R.
+Use \-s to keep the first line unchanged.
 
 .SH DESCRIPTION
 Commandline program to handle longest common string at the beginning of each line.

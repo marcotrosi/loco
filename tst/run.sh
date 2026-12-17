@@ -65,6 +65,13 @@ check "none -d"                0 'abc\nxyz\n'                 'abc\nxyz\n'      
 check "none -R"                0 'abc\nxyz\n'                 'abc\nxyz\n'       -R x
 check "empty line in between"  0 'ab1\n\nab2\n'               'ab1\n\nab2\n'     -d
 
+# empty input: no lines out, -p still prints the (empty) common string
+check "empty input -d"         0 ''                           ''                 -d
+check "empty input -r"         0 ''                           ''                 -r _
+check "empty input -R"         0 ''                           ''                 -R x
+check "empty input -p"         0 '\n'                         ''                 -p
+check "empty input -i -d"      0 ''                           ''                 -i -d
+
 # line splitting
 check "no final newline"       0 '1\n2\n'                     'ab1\nab2'         -d
 check "empty last line"        0 'ab1\nab2\n\n'               'ab1\nab2\n\n'     -d

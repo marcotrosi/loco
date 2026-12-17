@@ -361,6 +361,7 @@ int main(int argc, char * const argv[])
 
    /* iterate bytes and create lines */
    Byte = 0u;
+   NewLine = (TextLen > 0u); /* empty input has no lines, not one empty line */
    while(true)
    {
       if(Line == MemNumOfLines)
