@@ -75,6 +75,14 @@ check "0xFF in line"           0 '1\n\377x\n3\n'              'ab1\nab\377x\nab3
 check "0xFF in prefix"         0 '1\n2\n'                     '\377a1\n\377a2\n' -d
 check "0xFF after newline"     0 'ab1\n\377\n'                'ab1\n\377\n'      -d
 
+# file arguments and stdin
+printf 'ab1\nab2\n' > "$TMP/file"
+check "file, other stdin"      0 '1\n2\n'                     'ignored\n'        -d "$TMP/file"
+check "file, empty stdin"      0 '1\n2\n'                     ''                 -d "$TMP/file"
+check "- reads stdin"          0 '1\n2\n'                     'ab1\nab2\n'       -d -
+check "too many files"         3 ''                           ''                 -d "$TMP/file" "$TMP/file"
+check "missing file"           4 ''                           ''                 -d "$TMP/missing"
+
 # more than one memory block (64 KiB, 256 lines)
 i=1
 while [ "$i" -le 20000 ]; do echo "a_common_prefix_$i"; i=$((i + 1)); done > "$TMP/in"

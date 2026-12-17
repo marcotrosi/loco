@@ -1,5 +1,5 @@
 .SILENT:
-.PHONY: all clean dirs
+.PHONY: all clean dirs test
 
 DIRS=bin
 
@@ -12,3 +12,5 @@ clean:
 dirs:
 	mkdir -p ${DIRS}
 
+test: all
+	sh tst/run.sh bin/loco

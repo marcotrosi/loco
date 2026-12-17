@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <unistd.h>
 #include <string.h>
+#include <errno.h>
 
 typedef char bool;
 #define true ((bool)1)
@@ -80,7 +81,6 @@ int main(int argc, char * const argv[])
    /* variables <<< */
    int  opt;
    FILE* input                           = stdin;
-   bool nopipe                           = false;
    bool version                          = false;
    bool help                             = false;
    bool print                            = false;
@@ -191,41 +191,28 @@ int main(int argc, char * const argv[])
       return 0;
    }
 
-   if(isatty(fileno(stdin))) /* is connected to terminal, string not coming from pipe take second arg */
+   /* the arguments decide where the text comes from: a file, or stdin for none or "-" */
+   if((argc - optind) > 1)
    {
-      nopipe = true;
+      fprintf(stderr, "loco error: too many arguments\n");
+      printUsage();
+      return 3;
+   }
 
-      if((argc - optind) < 1)
-      {
-         fprintf(stderr, "loco error: too few arguments\n");
-         printUsage();
-         return 2;
-      }
-
-      if((argc - optind) > 1)
-      {
-         fprintf(stderr, "loco error: too many arguments\n");
-         printUsage();
-         return 3;
-      }
-
-      input = fopen(argv[argc-1], "r");
+   if((argc - optind) == 1 && strcmp(argv[optind], "-") != 0)
+   {
+      input = fopen(argv[optind], "r");
       if(!input)
       {
-         fprintf(stderr, "loco error: could not open file '%s'\n", argv[argc-1]);
+         fprintf(stderr, "loco error: could not open file '%s': %s\n", argv[optind], strerror(errno));
          return 4;
       }
    }
-   else /* program used in pipe take string from pipe */
+   else if((argc - optind) == 0 && isatty(fileno(stdin))) /* nothing given, do not wait for typed input */
    {
-      if((argc - optind) > 0)
-      {
-         fprintf(stderr, "loco error: too many arguments\n");
-         printUsage();
-         return 5;
-      }
-
-      input = stdin;
+      fprintf(stderr, "loco error: too few arguments\n");
+      printUsage();
+      return 2;
    }
 
    if(skip && ignore)
@@ -370,7 +357,7 @@ int main(int argc, char * const argv[])
       free(Text);
    }
 
-   if(nopipe)
+   if(input != stdin)
    {
       fclose(input);
    }

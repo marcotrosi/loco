@@ -22,7 +22,7 @@ file, and there was none, so I created `loco` to handle the **lo**ngest **co**mm
 
     loco [-vhpdis] [-r <char>] [-R <string>] [file]
 
-You can't pass a file when text is piped into `loco`.
+`loco` reads the given file. Without a file, or with `-` as file, it reads stdin.
 
 
 ## Options
