@@ -87,7 +87,16 @@ check "UTF-8 4 bytes, 3 shared" 0 '😀1\n😁2\n'                 '😀1\n😁2
 check "UTF-8 4 bytes common"   0 '1\n2\n'                     '😀1\n😀2\n'        -d
 check "multi-byte -r"          0 'foo/\n────abc\n────def\n────ghi\n' "$tree"    -s -r ─
 check "multi-byte -r, UTF-8 text" 0 '──1\n──2\n'              'äö1\näö2\n'       -r ─
-check "-r uses first character" 0 '___one\n___two\n___three\n' "$demo"           -r _x
+
+# option values
+check "-r empty"               6 ''                           "$demo"            -r ''
+check "-r two characters"      6 ''                           "$demo"            -r _x
+check "-r two UTF-8 characters" 6 ''                          "$demo"            -r ──
+check "-r incomplete UTF-8"    6 ''                           "$demo"            -r "$(printf '\342\224')"
+check "-r continuation byte"   6 ''                           "$demo"            -r "$(printf '\200')"
+long=$(printf '%0600d' 0)
+check "600 character -R"       0 "${long}one\n${long}two\n${long}three\n" "$demo" -R "$long"
+check "-R empty"               0 'one\ntwo\nthree\n'          "$demo"            -R ''
 
 # file arguments and stdin
 printf 'ab1\nab2\n' > "$TMP/file"

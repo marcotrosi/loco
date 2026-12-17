@@ -9,7 +9,6 @@
 
 #define LINES_PER_MALLOC   ((size_t)256)
 #define BYTES_PER_MALLOC   ((size_t)65536)
-#define MAX_REPLSTRING_LEN 256
 
 /* functions <<< */
 void printHelp(void)
@@ -55,6 +54,33 @@ size_t utf8CharLen(char c)
    if((u & 0xF0u) == 0xE0u) return 3u;
    if((u & 0xF8u) == 0xF0u) return 4u;
    return 1u;
+}
+
+/* true if s is exactly one valid UTF-8 character (ASCII or multi-byte) */
+bool isOneUtf8Char(const char *s)
+{
+   size_t len = utf8CharLen(s[0]);
+   size_t i;
+
+   if((s[0] == '\0') || (strlen(s) != len))
+   {
+      return false;
+   }
+
+   if(len == 1u)
+   {
+      return ((unsigned char)s[0] < 0x80u); /* lone continuation bytes and invalid start bytes are no character */
+   }
+
+   for(i = 1u ; i < len ; i++)
+   {
+      if(!isUtf8Continuation(s[i]))
+      {
+         return false;
+      }
+   }
+
+   return true;
 }
 
 /* number of UTF-8 characters in the first len bytes of s */
@@ -147,11 +173,10 @@ int main(int argc, char * const argv[])
    bool ignore                           = false;
    bool replaceC                         = false;
    bool replaceS                         = false;
-   const char *ReplChar                  = "";  /* one UTF-8 character, ReplCharLen bytes */
-   size_t ReplCharLen                    = 0u;
+   const char *ReplChar                  = "";  /* exactly one UTF-8 character */
    size_t NumOfChars                     = 0u;
    size_t Char                           = 0u;
-   char ReplString[MAX_REPLSTRING_LEN]   = {'\0'};
+   const char *ReplString                = "";
    int                     Character     = '\0';
    bool                    NewLine       = true;
    char                  **Lines         = NULL;
@@ -207,18 +232,18 @@ int main(int argc, char * const argv[])
             }
          case 'r':
             {
-               ReplChar    = optarg; /* only its first character is used */
-               ReplCharLen = utf8CharLen(optarg[0]);
-               if(ReplCharLen > strlen(optarg))
+               if(!isOneUtf8Char(optarg))
                {
-                  ReplCharLen = strlen(optarg);
+                  fprintf(stderr, "loco error: option -r (replace with character) needs exactly one character\n");
+                  return 6;
                }
+               ReplChar = optarg;
                replaceC = true;
                break;
             }
          case 'R':
             {
-               strncpy(ReplString, optarg, MAX_REPLSTRING_LEN-1); /* strncpy does not append \0 */
+               ReplString = optarg;
                replaceS = true;
                break;
             }
@@ -388,7 +413,7 @@ int main(int argc, char * const argv[])
 
       if(replaceS && (Column == 0))
       {
-         ReplString[0] = '\0';
+         ReplString = "";
       }
 
       for(Line=0 ; Line < NumberOfLines ; Line++)
@@ -403,7 +428,7 @@ int main(int argc, char * const argv[])
          {
             for(Char = 0u ; Char < NumOfChars ; Char++)
             {
-               fwrite(ReplChar, 1u, ReplCharLen, stdout);
+               fputs(ReplChar, stdout);
             }
          }
 
