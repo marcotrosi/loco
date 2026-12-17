@@ -38,6 +38,40 @@ void printVersion(void)
 {
    printf("VERSION: 0.2\n");
 }
+
+/* length of the longest common string at the start of lines[first] .. lines[count-1],
+ * 0 if there is no line to compare */
+size_t commonPrefixLength(char **lines, size_t first, size_t count)
+{
+   size_t col = 0u;
+   size_t line;
+   char   c;
+
+   if(first >= count)
+   {
+      return 0u;
+   }
+
+   while(true)
+   {
+      c = lines[first][col];
+
+      if(c == '\0')
+      {
+         return col;
+      }
+
+      for(line = first + 1u ; line < count ; line++)
+      {
+         if(lines[line][col] != c)
+         {
+            return col;
+         }
+      }
+
+      col++;
+   }
+}
 /* >>> */
 
 int main(int argc, char * const argv[])
@@ -59,7 +93,6 @@ int main(int argc, char * const argv[])
    char ReplString[MAX_REPLSTRING_LEN]   = {'\0'};
    int                     Character     = '\0';
    bool                    NewLine       = true;
-   bool                    CommonEnds    = false;
    char                  **Lines         = NULL;
    char                   *Text          = NULL;
    unsigned long long int  MemNumOfLines = 0u;
@@ -276,38 +309,15 @@ int main(int argc, char * const argv[])
    /* delete or replace common part <<< */
    if(delete || replaceS || replaceC)
    {
-      while(true) /* iterate columns */
+      Column = commonPrefixLength(Lines, (size_t)FirstLineDetect, (size_t)NumberOfLines);
+
+      if(replaceC)
       {
-         for(Line=FirstLineDetect ; Line < NumberOfLines ; Line++) /* iterate lines */
+         /* FirstLineProcess >= FirstLineDetect, so these lines are at least Column long */
+         for(Line=FirstLineProcess ; Line < NumberOfLines ; Line++) /* iterate lines */
          {
-            if(Line == FirstLineDetect)
-            {
-               Character = Lines[Line][Column];
-            }
-
-            if((Character != Lines[Line][Column]) || (Character == '\0'))
-            {
-               CommonEnds = true;
-               break;
-            }
+            memset(Lines[Line], ReplChar, (size_t)Column);
          }
-
-         if(CommonEnds == false)
-         {
-            for(Line=FirstLineProcess ; Line < NumberOfLines ; Line++) /* iterate lines */
-            {
-               if(replaceC)
-               {
-                  Lines[Line][Column] = ReplChar;
-               }
-            }
-         }
-         else
-         {
-            break;
-         }
-
-         Column++;
       }
 
       if(replaceS && (Column == 0))
@@ -335,33 +345,13 @@ int main(int argc, char * const argv[])
    /* print common part <<< */
    if(print)
    {
-      while(true) /* iterate columns */
+      Column = commonPrefixLength(Lines, (size_t)FirstLineDetect, (size_t)NumberOfLines);
+
+      if(Column > 0u)
       {
-         for(Line=FirstLineDetect ; Line < NumberOfLines ; Line++) /* iterate lines */
-         {
-            if(Line == FirstLineDetect)
-            {
-               Character = Lines[Line][Column];
-            }
-
-            if((Character != Lines[Line][Column]) || (Character == '\0'))
-            {
-               CommonEnds = true;
-            }
-         }
-
-         if(CommonEnds)
-         {
-            printf("\n");
-            break;
-         }
-         else
-         {
-            printf("%c", Character);
-         }
-
-         Column++;
+         fwrite(Lines[FirstLineDetect], 1u, (size_t)Column, stdout);
       }
+      printf("\n");
    }
    /* >>> */
 
