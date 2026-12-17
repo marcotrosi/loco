@@ -1,3 +1,6 @@
+<img width="2000" height="405" alt="loco_header" src="https://github.com/user-attachments/assets/3447a59d-7b7f-4e79-8377-3c91b06be77e" />
+
+
 # loco
 
 Commandline program to handle the longest common strings at the beginning of each line.
@@ -22,7 +25,8 @@ file, and there was none, so I created `loco` to handle the **lo**ngest **co**mm
 
     loco [-vhpdis] [-r <char>] [-R <string>] [file]
 
-You can't pass a file when text is piped into `loco`.
+`loco` reads the given file. Without a file, or with `-` as file, it reads stdin.
+Exactly one of the options `-p` `-d` `-r` `-R` is required.
 
 
 ## Options

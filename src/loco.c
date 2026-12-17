@@ -1,15 +1,15 @@
+#define _POSIX_C_SOURCE 200809L /* getopt, fileno, isatty with -std=c11 on glibc */
+
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdbool.h>
+#include <stdint.h>
 #include <unistd.h>
 #include <string.h>
+#include <errno.h>
 
-typedef char bool;
-#define true ((bool)1)
-#define false ((bool)0)
-
-#define LINES_PER_MALLOC   ((size_t)256)
-#define BYTES_PER_MALLOC   ((size_t)65536)
-#define MAX_REPLSTRING_LEN 256
+#define INITIAL_LINES   ((size_t)256)   /* the buffers start with this size and double when full */
+#define INITIAL_BYTES   ((size_t)65536)
 
 /* functions <<< */
 void printHelp(void)
@@ -36,7 +36,127 @@ void printUsage(void)
 
 void printVersion(void)
 {
-   printf("VERSION: 0.2\n");
+   printf("VERSION: 0.3\n");
+}
+
+/* true for UTF-8 continuation bytes 10xxxxxx */
+bool isUtf8Continuation(char c)
+{
+   return ((unsigned char)c & 0xC0u) == 0x80u;
+}
+
+/* number of bytes of the UTF-8 character starting with c,
+ * 1 for ASCII and for bytes that cannot start a multi-byte character */
+size_t utf8CharLen(char c)
+{
+   unsigned char u = (unsigned char)c;
+
+   if((u & 0xE0u) == 0xC0u) return 2u;
+   if((u & 0xF0u) == 0xE0u) return 3u;
+   if((u & 0xF8u) == 0xF0u) return 4u;
+   return 1u;
+}
+
+/* true if s is exactly one valid UTF-8 character (ASCII or multi-byte) */
+bool isOneUtf8Char(const char *s)
+{
+   size_t len = utf8CharLen(s[0]);
+   size_t i;
+
+   if((s[0] == '\0') || (strlen(s) != len))
+   {
+      return false;
+   }
+
+   if(len == 1u)
+   {
+      return ((unsigned char)s[0] < 0x80u); /* lone continuation bytes and invalid start bytes are no character */
+   }
+
+   for(i = 1u ; i < len ; i++)
+   {
+      if(!isUtf8Continuation(s[i]))
+      {
+         return false;
+      }
+   }
+
+   return true;
+}
+
+/* number of UTF-8 characters in the first len bytes of s */
+size_t utf8CharCount(const char *s, size_t len)
+{
+   size_t count = 0u;
+   size_t i;
+
+   for(i = 0u ; i < len ; i++)
+   {
+      if(!isUtf8Continuation(s[i]))
+      {
+         count++;
+      }
+   }
+
+   return count;
+}
+
+/* length in bytes of the longest common string at the start of lines[first] .. lines[count-1],
+ * 0 if there is no line to compare; never ends in the middle of a UTF-8 character */
+size_t commonPrefixLength(char **lines, size_t first, size_t count)
+{
+   size_t col = 0u;
+   size_t line;
+   size_t lead;
+   char   c;
+
+   if(first >= count)
+   {
+      return 0u;
+   }
+
+   while(true)
+   {
+      c = lines[first][col];
+
+      if(c == '\0')
+      {
+         break;
+      }
+
+      for(line = first + 1u ; line < count ; line++)
+      {
+         if(lines[line][col] != c)
+         {
+            break;
+         }
+      }
+
+      if(line < count)
+      {
+         break;
+      }
+
+      col++;
+   }
+
+   /* find the first byte of the last character in the common string, it is the same in all lines */
+   lead = col;
+   while((lead > 0u) && ((col - lead) < 3u) && isUtf8Continuation(lines[first][lead - 1u]))
+   {
+      lead--;
+   }
+
+   if(lead > 0u)
+   {
+      lead--;
+      if((lead + utf8CharLen(lines[first][lead])) > col) /* last character is incomplete */
+      {
+         col = lead;
+      }
+   }
+
+   return col;
 }
 /* >>> */
 
@@ -46,7 +166,6 @@ int main(int argc, char * const argv[])
    /* variables <<< */
    int  opt;
    FILE* input                           = stdin;
-   bool nopipe                           = false;
    bool version                          = false;
    bool help                             = false;
    bool print                            = false;
@@ -55,21 +174,23 @@ int main(int argc, char * const argv[])
    bool ignore                           = false;
    bool replaceC                         = false;
    bool replaceS                         = false;
-   char ReplChar                         = '\0';
-   char ReplString[MAX_REPLSTRING_LEN]   = {'\0'};
+   const char *ReplChar                  = "";  /* exactly one UTF-8 character */
+   size_t NumOfChars                     = 0u;
+   size_t Char                           = 0u;
+   const char *ReplString                = "";
    int                     Character     = '\0';
    bool                    NewLine       = true;
-   bool                    CommonEnds    = false;
    char                  **Lines         = NULL;
    char                   *Text          = NULL;
-   unsigned long long int  MemNumOfLines = 0u;
-   unsigned long long int  MemNumOfBytes = 0u;
-   unsigned long long int  Line          = 0u;
-   unsigned char           FirstLineDetect  = 0u;
-   unsigned char           FirstLineProcess = 0u;
-   unsigned long long int  Byte          = 0u;
-   unsigned long long int  Column        = 0u;
-   unsigned long long int  NumberOfLines = 0u;
+   size_t                  MemNumOfLines = 0u;
+   size_t                  MemNumOfBytes = 0u;
+   size_t                  TextLen       = 0u;
+   size_t                  Line          = 0u;
+   size_t                  FirstLineDetect  = 0u;
+   size_t                  FirstLineProcess = 0u;
+   size_t                  Byte          = 0u;
+   size_t                  Column        = 0u;
+   size_t                  NumberOfLines = 0u;
    /* >>> */
 
    /* getopt <<< */
@@ -112,13 +233,18 @@ int main(int argc, char * const argv[])
             }
          case 'r':
             {
-               ReplChar = optarg[0];
+               if(!isOneUtf8Char(optarg))
+               {
+                  fprintf(stderr, "loco error: option -r (replace with character) needs exactly one character\n");
+                  return 6;
+               }
+               ReplChar = optarg;
                replaceC = true;
                break;
             }
          case 'R':
             {
-               strncpy(ReplString, optarg, MAX_REPLSTRING_LEN-1); /* strncpy does not append \0 */
+               ReplString = optarg;
                replaceS = true;
                break;
             }
@@ -151,70 +277,67 @@ int main(int argc, char * const argv[])
       return 0;
    }
 
-   if(help || (print==false && delete==false && replaceC==false && replaceS==false))
+   if(help)
    {
       printHelp();
       return 0;
    }
 
-   if(isatty(fileno(stdin))) /* is connected to terminal, string not coming from pipe take second arg */
+   if((print + delete + replaceS + replaceC) == 0) /* bool promotes to 0 or 1, so the sum counts the chosen options */
    {
-      nopipe = true;
+      fprintf(stderr, "loco error: one of the options -p -d -r -R is required\n");
+      printUsage();
+      return 5;
+   }
 
-      if((argc - optind) < 1)
-      {
-         fprintf(stderr, "loco error: too few arguments\n");
-         printUsage();
-         return 2;
-      }
+   if((print + delete + replaceS + replaceC) > 1)
+   {
+      fprintf(stderr, "loco error: the options -p -d -r -R are mutual exclusive. pick one.\n");
+      printUsage();
+      return 9;
+   }
 
-      if((argc - optind) > 1)
-      {
-         fprintf(stderr, "loco error: too many arguments\n");
-         printUsage();
-         return 3;
-      }
+   /* the arguments decide where the text comes from: a file, or stdin for none or "-" */
+   if((argc - optind) > 1)
+   {
+      fprintf(stderr, "loco error: too many arguments\n");
+      printUsage();
+      return 3;
+   }
 
-      input = fopen(argv[argc-1], "r");
+   if((argc - optind) == 1 && strcmp(argv[optind], "-") != 0)
+   {
+      input = fopen(argv[optind], "r");
       if(!input)
       {
-         fprintf(stderr, "loco error: could not open file '%s'\n", argv[argc-1]);
+         fprintf(stderr, "loco error: could not open file '%s': %s\n", argv[optind], strerror(errno));
          return 4;
       }
    }
-   else /* program used in pipe take string from pipe */
+   else if((argc - optind) == 0 && isatty(fileno(stdin))) /* nothing given, do not wait for typed input */
    {
-      if((argc - optind) > 0)
-      {
-         fprintf(stderr, "loco error: too many arguments\n");
-         printUsage();
-         return 5;
-      }
-
-      input = stdin;
+      fprintf(stderr, "loco error: too few arguments\n");
+      printUsage();
+      return 2;
    }
 
    if(skip && ignore)
    {
       FirstLineProcess = 2u;
    }
-
-   if((print + delete + replaceS + replaceC) > 1) /* as C doesn't have a logical exclusive OR operator, I'm making use of true being defined as 1 */
-   {
-      fprintf(stderr, "loco error: the options -p -d -r -R are mutual exclusive. pick one.\n");
-      printUsage();
-      return 9;
-   }
    /* >>> */
 
    /* read input <<< */
    while(true)
    {
-      Character = fgetc(input);
-
-      if(Byte == MemNumOfBytes)
+      if(TextLen == MemNumOfBytes) /* always keeps room for the terminating '\0' */
       {
-         MemNumOfBytes = MemNumOfBytes + BYTES_PER_MALLOC;
+         if(MemNumOfBytes > (SIZE_MAX / 2u))
+         {
+            fprintf(stderr, "loco error: could not allocate memory\n");
+            return 1;
+         }
+         MemNumOfBytes = (MemNumOfBytes == 0u) ? INITIAL_BYTES : (MemNumOfBytes * 2u);
          Text = (char *)realloc(Text, MemNumOfBytes * sizeof(char));
 
          if(Text == NULL)
@@ -224,20 +347,37 @@ int main(int argc, char * const argv[])
          }
       }
 
-      Text[Byte] = Character;
+      Character = fgetc(input);
 
-      if(Character == EOF) break;
+      if(Character == EOF)
+      {
+         Text[TextLen] = '\0';
+         break;
+      }
 
-      Byte++;
+      Text[TextLen] = (char)Character;
+      TextLen++;
+   }
+
+   if(ferror(input)) /* EOF from fgetc can also mean a read error */
+   {
+      fprintf(stderr, "loco error: could not read input: %s\n", strerror(errno));
+      return 10;
    }
 
    /* iterate bytes and create lines */
    Byte = 0u;
+   NewLine = (TextLen > 0u); /* empty input has no lines, not one empty line */
    while(true)
    {
       if(Line == MemNumOfLines)
       {
-         MemNumOfLines = MemNumOfLines + LINES_PER_MALLOC;
+         if(MemNumOfLines > (SIZE_MAX / 2u / sizeof(char *)))
+         {
+            fprintf(stderr, "loco error: could not allocate memory\n");
+            return 1;
+         }
+         MemNumOfLines = (MemNumOfLines == 0u) ? INITIAL_LINES : (MemNumOfLines * 2u);
          Lines = (char **)realloc(Lines, MemNumOfLines * sizeof(char *));
          if(Lines == NULL)
          {
@@ -253,20 +393,20 @@ int main(int argc, char * const argv[])
          Line++;
       }
 
+      if(Byte == TextLen) /* Text[TextLen] is already '\0' */
+      {
+         NumberOfLines = Line;
+         break;
+      }
+
       if(Text[Byte] == '\n')
       {
          Text[Byte] = '\0';
 
-         if(Text[Byte+1u] != EOF)
+         if((Byte + 1u) < TextLen) /* no empty line after a final '\n' */
          {
             NewLine = true;
          }
-      }
-      else if(Text[Byte] == EOF)
-      {
-         Text[Byte] = '\0';
-         NumberOfLines = Line;
-         break;
       }
 
       Byte++;
@@ -276,57 +416,34 @@ int main(int argc, char * const argv[])
    /* delete or replace common part <<< */
    if(delete || replaceS || replaceC)
    {
-      while(true) /* iterate columns */
+      Column = commonPrefixLength(Lines, FirstLineDetect, NumberOfLines);
+
+      if(Column > 0u) /* Lines[FirstLineDetect] exists */
       {
-         for(Line=FirstLineDetect ; Line < NumberOfLines ; Line++) /* iterate lines */
-         {
-            if(Line == FirstLineDetect)
-            {
-               Character = Lines[Line][Column];
-            }
-
-            if((Character != Lines[Line][Column]) || (Character == '\0'))
-            {
-               CommonEnds = true;
-               break;
-            }
-         }
-
-         if(CommonEnds == false)
-         {
-            for(Line=FirstLineProcess ; Line < NumberOfLines ; Line++) /* iterate lines */
-            {
-               if(replaceC)
-               {
-                  Lines[Line][Column] = ReplChar;
-               }
-            }
-         }
-         else
-         {
-            break;
-         }
-
-         Column++;
+         NumOfChars = utf8CharCount(Lines[FirstLineDetect], Column);
       }
 
       if(replaceS && (Column == 0))
       {
-         ReplString[0] = '\0';
-      }
-
-      if(replaceC)
-      {
-         Column = 0;
+         ReplString = "";
       }
 
       for(Line=0 ; Line < NumberOfLines ; Line++)
       {
-         if( ((Line == 0) && (ignore || skip)) || ((Line == 1) && (ignore && skip)) )
+         if(Line < FirstLineProcess) /* ignored or skipped line, print unchanged */
          {
             printf("%s\n", Lines[Line]);
             continue;
          }
+
+         if(replaceC) /* one replacement per character, not per byte */
+         {
+            for(Char = 0u ; Char < NumOfChars ; Char++)
+            {
+               fputs(ReplChar, stdout);
+            }
+         }
+
          printf("%s%s\n", ReplString, &(Lines[Line][Column]));
       }
    }
@@ -335,33 +452,13 @@ int main(int argc, char * const argv[])
    /* print common part <<< */
    if(print)
    {
-      while(true) /* iterate columns */
+      Column = commonPrefixLength(Lines, FirstLineDetect, NumberOfLines);
+
+      if(Column > 0u)
       {
-         for(Line=FirstLineDetect ; Line < NumberOfLines ; Line++) /* iterate lines */
-         {
-            if(Line == FirstLineDetect)
-            {
-               Character = Lines[Line][Column];
-            }
-
-            if((Character != Lines[Line][Column]) || (Character == '\0'))
-            {
-               CommonEnds = true;
-            }
-         }
-
-         if(CommonEnds)
-         {
-            printf("\n");
-            break;
-         }
-         else
-         {
-            printf("%c", Character);
-         }
-
-         Column++;
+         fwrite(Lines[FirstLineDetect], 1u, Column, stdout);
       }
+      printf("\n");
    }
    /* >>> */
 
@@ -376,9 +473,15 @@ int main(int argc, char * const argv[])
       free(Text);
    }
 
-   if(nopipe)
+   if(input != stdin)
    {
       fclose(input);
+   }
+
+   if((fflush(stdout) != 0) || ferror(stdout))
+   {
+      fprintf(stderr, "loco error: could not write output: %s\n", strerror(errno));
+      return 11;
    }
    /* >>> */
 
