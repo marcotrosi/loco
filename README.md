@@ -1,3 +1,6 @@
+<img width="2000" height="405" alt="loco_header" src="https://github.com/user-attachments/assets/3447a59d-7b7f-4e79-8377-3c91b06be77e" />
+
+
 # loco
 
 Commandline program to handle the longest common strings at the beginning of each line.
