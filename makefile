@@ -4,7 +4,7 @@
 DIRS=bin
 
 all: clean dirs
-	gcc -Wall -std=c89 -o bin/loco src/loco.c
+	gcc -Wall -std=c11 -o bin/loco src/loco.c
 
 clean:
 	rm -rf ${DIRS}

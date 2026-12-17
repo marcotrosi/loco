@@ -1,12 +1,11 @@
+#define _POSIX_C_SOURCE 200809L /* getopt, fileno, isatty with -std=c11 on glibc */
+
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdbool.h>
 #include <unistd.h>
 #include <string.h>
 #include <errno.h>
-
-typedef char bool;
-#define true ((bool)1)
-#define false ((bool)0)
 
 #define LINES_PER_MALLOC   ((size_t)256)
 #define BYTES_PER_MALLOC   ((size_t)65536)
@@ -95,15 +94,15 @@ int main(int argc, char * const argv[])
    bool                    NewLine       = true;
    char                  **Lines         = NULL;
    char                   *Text          = NULL;
-   unsigned long long int  MemNumOfLines = 0u;
-   unsigned long long int  MemNumOfBytes = 0u;
-   unsigned long long int  TextLen       = 0u;
-   unsigned long long int  Line          = 0u;
-   unsigned char           FirstLineDetect  = 0u;
-   unsigned char           FirstLineProcess = 0u;
-   unsigned long long int  Byte          = 0u;
-   unsigned long long int  Column        = 0u;
-   unsigned long long int  NumberOfLines = 0u;
+   size_t                  MemNumOfLines = 0u;
+   size_t                  MemNumOfBytes = 0u;
+   size_t                  TextLen       = 0u;
+   size_t                  Line          = 0u;
+   size_t                  FirstLineDetect  = 0u;
+   size_t                  FirstLineProcess = 0u;
+   size_t                  Byte          = 0u;
+   size_t                  Column        = 0u;
+   size_t                  NumberOfLines = 0u;
    /* >>> */
 
    /* getopt <<< */
@@ -220,7 +219,7 @@ int main(int argc, char * const argv[])
       FirstLineProcess = 2u;
    }
 
-   if((print + delete + replaceS + replaceC) > 1) /* as C doesn't have a logical exclusive OR operator, I'm making use of true being defined as 1 */
+   if((print + delete + replaceS + replaceC) > 1) /* bool promotes to 0 or 1, so the sum counts the chosen options */
    {
       fprintf(stderr, "loco error: the options -p -d -r -R are mutual exclusive. pick one.\n");
       printUsage();
@@ -306,14 +305,14 @@ int main(int argc, char * const argv[])
    /* delete or replace common part <<< */
    if(delete || replaceS || replaceC)
    {
-      Column = commonPrefixLength(Lines, (size_t)FirstLineDetect, (size_t)NumberOfLines);
+      Column = commonPrefixLength(Lines, FirstLineDetect, NumberOfLines);
 
       if(replaceC)
       {
          /* FirstLineProcess >= FirstLineDetect, so these lines are at least Column long */
          for(Line=FirstLineProcess ; Line < NumberOfLines ; Line++) /* iterate lines */
          {
-            memset(Lines[Line], ReplChar, (size_t)Column);
+            memset(Lines[Line], ReplChar, Column);
          }
       }
 
@@ -342,11 +341,11 @@ int main(int argc, char * const argv[])
    /* print common part <<< */
    if(print)
    {
-      Column = commonPrefixLength(Lines, (size_t)FirstLineDetect, (size_t)NumberOfLines);
+      Column = commonPrefixLength(Lines, FirstLineDetect, NumberOfLines);
 
       if(Column > 0u)
       {
-         fwrite(Lines[FirstLineDetect], 1u, (size_t)Column, stdout);
+         fwrite(Lines[FirstLineDetect], 1u, Column, stdout);
       }
       printf("\n");
    }
