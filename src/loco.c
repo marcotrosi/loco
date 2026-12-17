@@ -97,6 +97,7 @@ int main(int argc, char * const argv[])
    char                   *Text          = NULL;
    unsigned long long int  MemNumOfLines = 0u;
    unsigned long long int  MemNumOfBytes = 0u;
+   unsigned long long int  TextLen       = 0u;
    unsigned long long int  Line          = 0u;
    unsigned char           FirstLineDetect  = 0u;
    unsigned char           FirstLineProcess = 0u;
@@ -243,9 +244,7 @@ int main(int argc, char * const argv[])
    /* read input <<< */
    while(true)
    {
-      Character = fgetc(input);
-
-      if(Byte == MemNumOfBytes)
+      if(TextLen == MemNumOfBytes) /* always keeps room for the terminating '\0' */
       {
          MemNumOfBytes = MemNumOfBytes + BYTES_PER_MALLOC;
          Text = (char *)realloc(Text, MemNumOfBytes * sizeof(char));
@@ -257,11 +256,16 @@ int main(int argc, char * const argv[])
          }
       }
 
-      Text[Byte] = Character;
+      Character = fgetc(input);
 
-      if(Character == EOF) break;
+      if(Character == EOF)
+      {
+         Text[TextLen] = '\0';
+         break;
+      }
 
-      Byte++;
+      Text[TextLen] = (char)Character;
+      TextLen++;
    }
 
    /* iterate bytes and create lines */
@@ -286,20 +290,20 @@ int main(int argc, char * const argv[])
          Line++;
       }
 
+      if(Byte == TextLen) /* Text[TextLen] is already '\0' */
+      {
+         NumberOfLines = Line;
+         break;
+      }
+
       if(Text[Byte] == '\n')
       {
          Text[Byte] = '\0';
 
-         if(Text[Byte+1u] != EOF)
+         if((Byte + 1u) < TextLen) /* no empty line after a final '\n' */
          {
             NewLine = true;
          }
-      }
-      else if(Text[Byte] == EOF)
-      {
-         Text[Byte] = '\0';
-         NumberOfLines = Line;
-         break;
       }
 
       Byte++;
