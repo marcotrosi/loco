@@ -255,6 +255,12 @@ int main(int argc, char * const argv[])
       TextLen++;
    }
 
+   if(ferror(input)) /* EOF from fgetc can also mean a read error */
+   {
+      fprintf(stderr, "loco error: could not read input: %s\n", strerror(errno));
+      return 10;
+   }
+
    /* iterate bytes and create lines */
    Byte = 0u;
    while(true)
@@ -360,6 +366,12 @@ int main(int argc, char * const argv[])
    if(input != stdin)
    {
       fclose(input);
+   }
+
+   if((fflush(stdout) != 0) || ferror(stdout))
+   {
+      fprintf(stderr, "loco error: could not write output: %s\n", strerror(errno));
+      return 11;
    }
    /* >>> */
 

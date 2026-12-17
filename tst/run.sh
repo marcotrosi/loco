@@ -82,6 +82,19 @@ check "file, empty stdin"      0 '1\n2\n'                     ''                
 check "- reads stdin"          0 '1\n2\n'                     'ab1\nab2\n'       -d -
 check "too many files"         3 ''                           ''                 -d "$TMP/file" "$TMP/file"
 check "missing file"           4 ''                           ''                 -d "$TMP/missing"
+check "directory"              10 ''                          ''                 -d "$TMP"
+
+# write error: closed stdout works everywhere, /dev/full only exists on some systems
+: > "$TMP/expected"
+: > "$TMP/out"
+"$BIN" -d "$TMP/file" >&- 2> "$TMP/err"
+result $? 11 "closed stdout"
+if [ -c /dev/full ]; then
+   "$BIN" -d "$TMP/file" > /dev/full 2> "$TMP/err"
+   result $? 11 "full disk"
+else
+   echo "SKIP: full disk (no /dev/full)"
+fi
 
 # more than one memory block (64 KiB, 256 lines)
 i=1
