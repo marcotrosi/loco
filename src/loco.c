@@ -39,12 +39,48 @@ void printVersion(void)
    printf("VERSION: 0.2\n");
 }
 
-/* length of the longest common string at the start of lines[first] .. lines[count-1],
- * 0 if there is no line to compare */
+/* true for UTF-8 continuation bytes 10xxxxxx */
+bool isUtf8Continuation(char c)
+{
+   return ((unsigned char)c & 0xC0u) == 0x80u;
+}
+
+/* number of bytes of the UTF-8 character starting with c,
+ * 1 for ASCII and for bytes that cannot start a multi-byte character */
+size_t utf8CharLen(char c)
+{
+   unsigned char u = (unsigned char)c;
+
+   if((u & 0xE0u) == 0xC0u) return 2u;
+   if((u & 0xF0u) == 0xE0u) return 3u;
+   if((u & 0xF8u) == 0xF0u) return 4u;
+   return 1u;
+}
+
+/* number of UTF-8 characters in the first len bytes of s */
+size_t utf8CharCount(const char *s, size_t len)
+{
+   size_t count = 0u;
+   size_t i;
+
+   for(i = 0u ; i < len ; i++)
+   {
+      if(!isUtf8Continuation(s[i]))
+      {
+         count++;
+      }
+   }
+
+   return count;
+}
+
+/* length in bytes of the longest common string at the start of lines[first] .. lines[count-1],
+ * 0 if there is no line to compare; never ends in the middle of a UTF-8 character */
 size_t commonPrefixLength(char **lines, size_t first, size_t count)
 {
    size_t col = 0u;
    size_t line;
+   size_t lead;
    char   c;
 
    if(first >= count)
@@ -58,19 +94,42 @@ size_t commonPrefixLength(char **lines, size_t first, size_t count)
 
       if(c == '\0')
       {
-         return col;
+         break;
       }
 
       for(line = first + 1u ; line < count ; line++)
       {
          if(lines[line][col] != c)
          {
-            return col;
+            break;
          }
+      }
+
+      if(line < count)
+      {
+         break;
       }
 
       col++;
    }
+
+   /* find the first byte of the last character in the common string, it is the same in all lines */
+   lead = col;
+   while((lead > 0u) && ((col - lead) < 3u) && isUtf8Continuation(lines[first][lead - 1u]))
+   {
+      lead--;
+   }
+
+   if(lead > 0u)
+   {
+      lead--;
+      if((lead + utf8CharLen(lines[first][lead])) > col) /* last character is incomplete */
+      {
+         col = lead;
+      }
+   }
+
+   return col;
 }
 /* >>> */
 
@@ -88,7 +147,10 @@ int main(int argc, char * const argv[])
    bool ignore                           = false;
    bool replaceC                         = false;
    bool replaceS                         = false;
-   char ReplChar                         = '\0';
+   const char *ReplChar                  = "";  /* one UTF-8 character, ReplCharLen bytes */
+   size_t ReplCharLen                    = 0u;
+   size_t NumOfChars                     = 0u;
+   size_t Char                           = 0u;
    char ReplString[MAX_REPLSTRING_LEN]   = {'\0'};
    int                     Character     = '\0';
    bool                    NewLine       = true;
@@ -145,7 +207,12 @@ int main(int argc, char * const argv[])
             }
          case 'r':
             {
-               ReplChar = optarg[0];
+               ReplChar    = optarg; /* only its first character is used */
+               ReplCharLen = utf8CharLen(optarg[0]);
+               if(ReplCharLen > strlen(optarg))
+               {
+                  ReplCharLen = strlen(optarg);
+               }
                replaceC = true;
                break;
             }
@@ -307,13 +374,9 @@ int main(int argc, char * const argv[])
    {
       Column = commonPrefixLength(Lines, FirstLineDetect, NumberOfLines);
 
-      if(replaceC)
+      if(Column > 0u) /* Lines[FirstLineDetect] exists */
       {
-         /* FirstLineProcess >= FirstLineDetect, so these lines are at least Column long */
-         for(Line=FirstLineProcess ; Line < NumberOfLines ; Line++) /* iterate lines */
-         {
-            memset(Lines[Line], ReplChar, Column);
-         }
+         NumOfChars = utf8CharCount(Lines[FirstLineDetect], Column);
       }
 
       if(replaceS && (Column == 0))
@@ -321,18 +384,22 @@ int main(int argc, char * const argv[])
          ReplString[0] = '\0';
       }
 
-      if(replaceC)
-      {
-         Column = 0;
-      }
-
       for(Line=0 ; Line < NumberOfLines ; Line++)
       {
-         if( ((Line == 0) && (ignore || skip)) || ((Line == 1) && (ignore && skip)) )
+         if(Line < FirstLineProcess) /* ignored or skipped line, print unchanged */
          {
             printf("%s\n", Lines[Line]);
             continue;
          }
+
+         if(replaceC) /* one replacement per character, not per byte */
+         {
+            for(Char = 0u ; Char < NumOfChars ; Char++)
+            {
+               fwrite(ReplChar, 1u, ReplCharLen, stdout);
+            }
+         }
+
          printf("%s%s\n", ReplString, &(Lines[Line][Column]));
       }
    }

@@ -75,6 +75,20 @@ check "0xFF in line"           0 '1\n\377x\n3\n'              'ab1\nab\377x\nab3
 check "0xFF in prefix"         0 '1\n2\n'                     '\377a1\n\377a2\n' -d
 check "0xFF after newline"     0 'ab1\n\377\n'                'ab1\n\377\n'      -d
 
+# UTF-8: the common string never ends inside a character, -r works per character
+check "UTF-8 shared first byte -d" 0 'äb\növ\n'               'äb\növ\n'         -d
+check "UTF-8 shared first byte -p" 0 '\n'                     'äb\növ\n'         -p
+check "UTF-8 shared first byte -R" 0 'äb\növ\n'               'äb\növ\n'         -R x
+check "UTF-8 common char -d"   0 'a\nb\n'                     'äa\näb\n'         -d
+check "UTF-8 common char -p"   0 'ä\n'                        'äa\näb\n'         -p
+check "UTF-8 -r per character" 0 '_a\n_b\n'                   'äa\näb\n'         -r _
+check "UTF-8 3 bytes, 2 shared" 0 '€1\n₤2\n'                  '€1\n₤2\n'         -d
+check "UTF-8 4 bytes, 3 shared" 0 '😀1\n😁2\n'                 '😀1\n😁2\n'        -d
+check "UTF-8 4 bytes common"   0 '1\n2\n'                     '😀1\n😀2\n'        -d
+check "multi-byte -r"          0 'foo/\n────abc\n────def\n────ghi\n' "$tree"    -s -r ─
+check "multi-byte -r, UTF-8 text" 0 '──1\n──2\n'              'äö1\näö2\n'       -r ─
+check "-r uses first character" 0 '___one\n___two\n___three\n' "$demo"           -r _x
+
 # file arguments and stdin
 printf 'ab1\nab2\n' > "$TMP/file"
 check "file, other stdin"      0 '1\n2\n'                     'ignored\n'        -d "$TMP/file"
